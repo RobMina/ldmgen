@@ -240,3 +240,12 @@ def test_bdnmc_listref(tmp_path):
     assert r.yield_per_pot()[1] == pytest.approx(3 * 5e14 / 1000 / 1e20)
     assert r.run.model.same_point(Model("vector_portal", 1e-3, 0.1, 0.005, 0.1, "scalar"))
     assert list(r.dm_extra["L_det"]) == [12.0, 11.0, 10.0] and r.run.beam["origin"] == "numi-target-centre"
+
+
+def test_minimal_card_names_the_electron_channel():
+    from ldmgen import export
+    text = export.minimal_card(toy())
+    keys = dict(line.split(None, 1) for line in text.splitlines() if line and not line.startswith("#"))
+    assert keys["signal_channel"] == "NCE_electron"
+    assert float(keys["dark_matter_mass"]) == toy().run.model.m_chi
+    assert "detector cuboid" in export.minimal_card(toy(), {"x-position": 0.0})

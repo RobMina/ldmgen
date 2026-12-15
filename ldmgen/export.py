@@ -39,9 +39,11 @@ def _check_electrons(rec):
 
 
 def minimal_card(rec, cuboid=None):
-    """Card text for write_hepevt (it reads dark_matter_mass) and, for DUNE, frame_from_card (cuboid keys)."""
+    """Card text for write_hepevt (it reads dark_matter_mass and signal_channel) and, for DUNE, frame_from_card
+    (cuboid keys). The writers take electron recoils only (`_check_electrons`), so the channel is NCE_electron."""
     lines = ["# ldmgen: minimal card for bdnmc_jax.output.write_hepevt / bdnmc_dune frame_from_card",
-             f"dark_matter_mass {rec.run.model.m_chi!r}"]
+             f"dark_matter_mass {rec.run.model.m_chi!r}",
+             "signal_channel NCE_electron"]
     if cuboid:
         lines.append("detector cuboid")
         lines += [f"{k} {float(v)!r}" for k, v in cuboid.items()]
