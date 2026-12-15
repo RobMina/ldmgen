@@ -19,9 +19,10 @@ Repository = "https://github.com/RobMina/ldmgen"
 [project.optional-dependencies]
 # exporters call the chains' own writers; install where exports run
 chains = [
-  # first bdnmc-nova commit with the bdnmc_nova.hepevt writer module
-  "bdnmc-nova @ git+https://github.com/RobMina/bdnmc-nova.git@0f872b84c2825467895bd0c37822ca4b61adb960",
-  "bdnmc-dune @ git+https://github.com/RobMina/bdnmc-dune.git",
+  # both pin bdnmc-jax to the same commit on BdNMC gpu-port (RobMina/bdnmc-nova#2, RobMina/bdnmc-dune#1); pinned
+  # here as well, so that the two cannot drift apart and ask pip for bdnmc-jax from two different URLs
+  "bdnmc-nova @ git+https://github.com/RobMina/bdnmc-nova.git@ef05b8a933e85fb1f68ec7b9873f48c29c9b3064",
+  "bdnmc-dune @ git+https://github.com/RobMina/bdnmc-dune.git@d2377b6c1c4239c00b1529b609145a0c76ada72c",
 ]
 plot = ["matplotlib"]
 test = ["pytest", "matplotlib"]
