@@ -22,7 +22,7 @@
   "access_right": "open",
   "related_identifiers": [
     {
-      "identifier": "https://github.com/RobMina/ldmgen/tree/v0.1.1",
+      "identifier": "https://github.com/RobMina/ldmgen",
       "relation": "isSupplementTo",
       "scheme": "url"
     }
