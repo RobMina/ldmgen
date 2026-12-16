@@ -20,7 +20,7 @@ Rejected as the shared LDM record: EDM4hep / PODIO / LCIO / LHEH5.
 
 This repository is the **public** package. Private NOvA surveyed geometry, frame
 JSON, FCL, and site job trees stay out of git (collaboration-private areas and
-the separate local `ldm-generators` workspace).
+a separate private generator workspace).
 
 Related (not merged here):
 [`nova-fastsim`](https://github.com/RobMina/nova-fastsim) (consumer),

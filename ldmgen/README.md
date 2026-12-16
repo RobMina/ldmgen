@@ -145,7 +145,7 @@ Public boxes for the LHC forward detectors, each with the numbers it is taken fr
 | `bdnmc-jax` | the JAX port's HDF5 (`bdnmc_jax.output.write_hdf5`); `adapters.bdnmc.from_jax_result` for a result in memory. NCE_nucleon rows are labelled proton or neutron from the port's `target` column (coherent nucleus recoils refused) | implemented; validated through both chains |
 | `bdnmc-listref` | BdNMC JAX port's DM crossing the detector (pass-1 hits: dm, origin, L), unbiased: the common-scatterer input | implemented |
 | `maddump` | a MadDump run's `out/`: `compare/maddump_events_det.csv.gz` (scatters in the BdNMC detector, beam frame, per-POT weights) by default, or the container LHE (`--maddump-source lhe`, no vertices) | implemented; checked on the DUNE smoke sample |
-| `petite` | the PETITE driver's merged HDF5 (`generators/petite/`, near-ldmgen/1, chi crossing the detector; `emseed` seeds rename `pi0_*` to `seed_*`) | implemented; run on the 2026-11-16 merged files |
+| `petite` | the PETITE driver's merged HDF5 (near-ldmgen/1, chi crossing the detector; `emseed` seeds rename `pi0_*` to `seed_*`) | implemented; run on the 2026-11-16 merged files |
 | `g4darkbrem`, `dmg4` | the dbcompare application's run directory (`summary.json`, `emissions.csv.gz`; chi produced in a slab, per incident lepton unless `leptons_per_pot` is given) | implemented; run on the 2026-11-16 matrix (thick-mu-E20, thin-e-E20 at m_V 100 and 30 MeV) |
 
 ## The common scatterer (`ldmgen.scatter`)
@@ -180,7 +180,7 @@ chi rows (/dm: p4, production vertex, weight; any dm_sample but "scattered")
   numbers (expected signal per POT, the sample's, chi in/crossing, electron density, window),
   `run.summary["production_card"]` the generator's card. Production rows without a time get t = 0 (counted).
 - **Checks:** `tests/test_bdnmc_chains.py` (`test_scatter_*`: closure on BdNMC's pass 1 and pass 2, misses,
-  both exporters) and the UVA validation `uva/interface/scatter_stage/`, all passing (2026-11-17):
+  both exporters) and a separate validation campaign (not in this repository), all passing (2026-11-17):
   - **BdNMC's own rows**, NOvA and DUNE reference cards: the signal equals BdNMC's `se_weighted` to 1e-15. The
     unweighted counts agree within 1.4 sigma, and the recoil and vertex spectra pass KS against BdNMC (p 0.37-0.93)
     and against stock BdNMC (0.27-0.84).
@@ -188,7 +188,7 @@ chi rows (/dm: p4, production vertex, weight; any dm_sample but "scattered")
     scatter step to 1.5e-7.
   - **GENIE DME** T_e spectra at 1, 5 and 20 GeV: chi2/ndf 36/34, 35/36 and 26/35.
 - **GENIE later:** GENIE's BDM module (DME channel) reproduces the same cross section and spectra
-  (`uva/interface/genie_dm_xcheck/`); it would add nucleon channels and fermion DM. It needs a DM-enabled GENIE for
+  (cross-checked separately, not in this repository); it would add nucleon channels and fermion DM. It needs a DM-enabled GENIE for
   DUNE and a nugen change or a standalone step for NOvA.
 
 ## Exporters

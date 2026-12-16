@@ -1,8 +1,8 @@
-"""G4DarkBreM and DMG4 adapters: dark bremsstrahlung (and DMG4's positron annihilation) inside Geant4, from this
-workspace's test application `dbcompare` (generators/g4darkbrem/, README "Output format", format `dbcompare/1`).
+"""G4DarkBreM and DMG4 adapters: dark bremsstrahlung (and DMG4's positron annihilation) inside Geant4, from a
+Geant4 test application (output format `dbcompare/1`, described below).
 
 Status: implemented against the documented format (2026-11-16); to be validated on the first matrix runs
-(`runs/<user>/g4darkbrem-matrix-<engine>-m<mass>/out/<run>/`).
+(one run directory per engine and mass).
 
 Input: one run directory with `summary.json` and `emissions.csv.gz`, one row per A' emission:
 - the radiating lepton (`parent_pdg` 11 / -11 / 13 / -13, `parent_track`, `parent_primary`) and its four-momentum at

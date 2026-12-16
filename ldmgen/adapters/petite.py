@@ -1,5 +1,5 @@
 """PETITE adapter: electromagnetic-shower (and pi0 -> gamma V) production of dark photons and DM at NuMI, written
-by this workspace's PETITE driver (generators/petite/, README "Output format").
+by a PETITE driver in its documented output format (below).
 
 Status: implemented against the documented format (2026-11-15); to be validated on the first merged file.
 

@@ -3,8 +3,7 @@ detector (BdNMC's cuboid or sphere, from its card), with BdNMC's own NCE_electro
 write unchanged.
 
 Decision (2026-11-17): the production-level generators (PETITE, G4DarkBreM/DMG4, any source of chi rows) go
-through this stage; GENIE DM (BDM module) is the later option, already cross-checked against the same formula
-(`uva/interface/genie_dm_xcheck/`).
+through this stage; GENIE DM (BDM module) is the later option, already cross-checked against the same formula.
 
 Physics, all from the `bdnmc_jax` port (bit-for-bit BdNMC's, so nothing here is a second implementation):
 - path length and entry/exit: `bdnmc_jax.detector.ldet` (BdNMC detector_cuboid::Ldet) from each chi's production
