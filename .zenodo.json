@@ -1,7 +1,7 @@
 {
   "title": "ldmgen: a generator-neutral event record for light-dark-matter simulation",
   "upload_type": "software",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "ldmgen is a light-dark-matter source -> flux -> interaction layer: a generator-neutral event record for light-dark-matter production and scattering (ldmgen/1, HDF5) with exposures in POT or fb-1, production sources, beam frames and LHC line-of-sight placements, a detector registry, adapters for BdNMC and similar generators, comparison tools, a public interchange layer on HepMC3 with a thin LdmHepMC attribute profile, and HEPEVT sinks for experiment simulations.",
   "creators": [
     {
