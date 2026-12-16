@@ -1,6 +1,6 @@
 """Comparisons across generators at one model point: yields per POT and distributions.
 
-`compare(records, labels)` returns a JSON-able dict (numpy only, so it runs in the generator images on UVA):
+`compare(records, labels)` returns a JSON-able dict (numpy only, so it runs in the generators' container images):
 - yields per POT: signal scatters (sum of /scatter weights), DM in the record's `dm_sample`, and the generator's own
   numbers from RunMeta.summary (e.g. BdNMC's DM crossing the detector);
 - weighted histograms, per POT, on shared bin edges:

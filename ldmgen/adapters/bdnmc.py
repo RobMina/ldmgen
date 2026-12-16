@@ -317,7 +317,7 @@ def from_detector_hits(dm_p4, origin, L, *, card_text, vnum, trials, pot=None, m
 
 
 def from_listref_npz(path, *, detector=None, image_sha256="", version=""):
-    """The PETITE session's BdNMC particle_list reference (`petite-bdnmc-ref/out/<config>.npz`: meta JSON, dm,
+    """A PETITE validation's BdNMC particle_list reference (one `<config>.npz`: meta JSON, dm,
     origin, L): the JAX port's DM crossing the detector box for the same g4numi pi0 list."""
     import json
     z = np.load(path)
