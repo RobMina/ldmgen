@@ -1,9 +1,11 @@
-"""The generator-neutral event record and its on-disk form (HDF5, schema `ldmgen/1`).
+"""The generator-neutral event record and its on-disk form (HDF5, schema `ldmgen/1`, or `ldmgen/1.1` for runs
+whose exposure is not in POT).
 
 One file = one run of one generator at one model point, optionally for one detector. Three parts:
 
-- `RunMeta` (root attribute `run`, JSON): generator, version, image sha256, the model and all its parameters, the POT
-  the weights are normalised to, what the DM table holds (`dm_sample`), the production channel, the detector, the
+- `RunMeta` (root attribute `run`, JSON): generator, version, image sha256, the model and all its parameters, the
+  exposure the weights are normalised to (`exposure` = {"value", "unit"}: POT for fixed-target beams, fb-1 for
+  colliders), what the DM table holds (`dm_sample`), the production channel, the detector, the
   source files and the generator's own summary numbers.
 - `/dm`: one row per DM particle (chi). Four-momentum and production vertex in the beam frame, the parent.
 - `/scatter`: one row per DM interaction in the detector (empty for production-only samples). Interaction vertex in
@@ -14,18 +16,25 @@ Frames and units (the same for every generator; adapters convert):
 - beam frame: BdNMC's frame for the experiment: +z along the primary beam, +y up (as far as the beam is
   horizontal), x = y cross z, origin at the point the experiment's detector placement is measured from
   (`BEAM_ORIGINS`; recorded per run in RunMeta.beam["origin"]): for NOvA the centre of the NuMI target,
-  for DUNE the LBNF target point used by bdnmc-dune. Adapters for other generators convert to it;
+  for DUNE the LBNF target point used by bdnmc-dune, for the LHC forward detectors the ATLAS interaction point
+  IP1 with +z along the line of sight towards the detector (`frames.line_of_sight`). Adapters for other generators
+  convert to it;
 - four-momenta [E, px, py, pz] in GeV; vertices [x, y, z, t] in m and s (t = 0 at the primary interaction;
   NaN when the generator does not give a time);
 - detector frame (`/scatter/vertex_det`, optional): [x, y, z, t] in cm and ns, the frame the detector simulation
   expects; the transform is stored with it (attribute `frame`: origin_m, rotation, as detector = R (beam - origin)).
 
-Weights: a row's weight is the number of such rows expected for `RunMeta.pot` protons on target, so
-sum(weight) / pot is a yield per POT. For `/scatter` that is the expected signal events; for `/dm` it depends on
+Weights: a row's weight is the number of such rows expected for the run's exposure (`RunMeta.exposure`: `pot`
+protons on target, or an integrated luminosity in fb-1), so sum(weight) / exposure["value"] is a yield per unit of
+exposure (`EventRecord.yield_per_exposure`; `yield_per_pot` for POT runs). For `/scatter` that is the expected signal events; for `/dm` it depends on
 `dm_sample`: "produced" (every DM made), "detector" (DM whose line crosses the detector) or "scattered" (only the
 DM that scattered; each row carries its scatter's weight).
 
 Missing values are NaN (floats) or -1 / 0 (integers, as documented per column).
+
+Schemas: a POT run is written as `ldmgen/1`, exactly as before exposure units existed (its `run` JSON has `pot` and
+no `exposure` key). A run in any other unit is written as `ldmgen/1.1`: `pot` is null and `exposure` holds the
+value and unit. The reader takes both; an `ldmgen/1` file reads with exposure = (pot, "POT").
 """
 from __future__ import annotations
 
@@ -37,7 +46,11 @@ from pathlib import Path
 
 import numpy as np
 
-SCHEMA = "ldmgen/1"
+SCHEMA = "ldmgen/1"          # POT runs (unchanged)
+SCHEMA_1_1 = "ldmgen/1.1"    # runs whose exposure is not POT (RunMeta.exposure)
+SCHEMAS = (SCHEMA, SCHEMA_1_1)
+# RunMeta.exposure["unit"]: protons on target (fixed-target beams) or integrated luminosity in inverse femtobarns
+EXPOSURE_UNITS = ("POT", "fb-1")
 
 # parent_kind codes (/dm/parent_kind); the mapping is also stored on the dataset as attribute `codes`.
 PARENT_KINDS = {"unknown": 0, "meson_decay": 1, "proton_brem": 2, "electron_brem": 3, "positron_annihilation": 4,
@@ -45,8 +58,12 @@ PARENT_KINDS = {"unknown": 0, "meson_decay": 1, "proton_brem": 2, "electron_brem
 DM_SAMPLES = ("produced", "detector", "scattered")
 # RunMeta.beam["origin"]: the beam frame's origin, per beamline
 BEAM_ORIGINS = {"numi-target-centre": "centre of the NuMI target (NOvA)",
-                "lbnf-target": "the LBNF target point used by bdnmc-dune for ND-LAr"}
-DETECTOR_BEAM_ORIGIN = {"nova-nd": "numi-target-centre", "dune-ndlar": "lbnf-target"}
+                "lbnf-target": "the LBNF target point used by bdnmc-dune for ND-LAr",
+                "atlas-ip": "the ATLAS interaction point IP1 (LHC); +z along the line of sight towards the detector"}
+# detector -> beam-frame origin; the LHC forward entries are the registry's (`ldmgen.detectors`)
+DETECTOR_BEAM_ORIGIN = {"nova-nd": "numi-target-centre", "dune-ndlar": "lbnf-target",
+                        "fpf-flare10": "atlas-ip", "fpf-fasernu2": "atlas-ip", "faser-fortvne": "atlas-ip",
+                        "fpf-formosa": "atlas-ip"}
 
 # Columns: name -> (dtype, trailing shape, fill value, description). The README's schema table is made from these.
 DM_COLUMNS = {
@@ -59,7 +76,8 @@ DM_COLUMNS = {
     "parent_p4": ("f8", (4,), np.nan, "parent four-momentum (the meson; the radiating particle for brem), GeV"),
     "mediator_p4": ("f8", (4,), np.nan, "dark-photon (mediator) four-momentum, GeV"),
     "mediator_mass": ("f8", (), np.nan, "mediator mass, GeV (differs from m_V for off-shell production)"),
-    "weight": ("f8", (), np.nan, "number of such DM per RunMeta.pot POT (meaning set by RunMeta.dm_sample)"),
+    "weight": ("f8", (), np.nan, "number of such DM per RunMeta.pot POT, or per the run's exposure "
+                                 "(meaning set by RunMeta.dm_sample)"),
 }
 SCATTER_COLUMNS = {
     "event": ("i8", (), -1, "event number (rows of one event share it); the scatter stage gives each scatter its own"),
@@ -70,7 +88,7 @@ SCATTER_COLUMNS = {
     "out_p4": ("f8", (4,), np.nan, "outgoing visible particle four-momentum, GeV, beam frame"),
     "out_mass": ("f8", (), np.nan, "its mass, GeV"),
     "chi_out_p4": ("f8", (4,), np.nan, "recoil chi four-momentum, GeV, beam frame"),
-    "weight": ("f8", (), np.nan, "expected signal events per RunMeta.pot POT"),
+    "weight": ("f8", (), np.nan, "expected signal events per RunMeta.pot POT, or per the run's exposure"),
 }
 OPTIONAL_SCATTER = {"vertex_det": ("f8", (4,), np.nan, "interaction vertex [x, y, z, t], cm and ns, detector frame "
                                                        "(attribute `frame`)")}
@@ -100,10 +118,13 @@ class Model:
 
 @dataclass
 class RunMeta:
+    """The run's metadata. The weights' normalisation is `exposure` = {"value", "unit"} (unit in EXPOSURE_UNITS).
+    For a POT run `pot` holds the value and `exposure` mirrors it ({"value": pot, "unit": "POT"}; setting either one
+    updates the other). For a run in another unit, pass pot=None and exposure={"value": ..., "unit": "fb-1"}."""
     generator: str                      # "bdnmc", "bdnmc-jax", "maddump", "petite", "g4darkbrem", "dmg4"
     generator_version: str              # version or commit
     model: Model
-    pot: float                          # weights are per this many POT
+    pot: float | None                   # weights are per this many POT (None: the exposure is in another unit)
     dm_sample: str                      # one of DM_SAMPLES
     production: str = ""                # channel as the generator names it ("pi0_decay", "Brem_V", ...)
     detector: str = ""                  # "nova-nd", "dune-ndlar", "" (none: a production-only sample)
@@ -116,15 +137,67 @@ class RunMeta:
     production_offset_m: float = 0.0    # z added to the generator's vertices to reach the beam frame (adapter)
     created: str = ""
     ldmgen_version: str = ""
+    exposure: dict = field(default_factory=dict)    # {"value", "unit"}; empty: (pot, "POT")
+
+    def __post_init__(self):
+        e = self.exposure
+        if not e:
+            object.__setattr__(self, "exposure", {"value": None if self.pot is None else float(self.pot),
+                                                  "unit": "POT"})
+            return
+        e = _exposure(e)
+        if e["unit"] == "POT" and self.pot is not None and float(self.pot) != e["value"]:
+            raise ValueError(f"pot {self.pot} and exposure {e} disagree")
+        if e["unit"] != "POT" and self.pot is not None:
+            raise ValueError(f"exposure in {e['unit']}: pot must be None, not {self.pot}")
+        object.__setattr__(self, "exposure", e)
+        if e["unit"] == "POT" and self.pot is None:
+            object.__setattr__(self, "pot", e["value"])
+
+    def __setattr__(self, name, value):
+        # keep `pot` and `exposure` in step (adapters set run.pot after construction)
+        if name == "exposure" and "exposure" in self.__dict__:
+            e = _exposure(value) if value else {"value": None if self.pot is None else float(self.pot),
+                                                "unit": "POT"}
+            object.__setattr__(self, "exposure", e)
+            if e["unit"] != "POT":
+                object.__setattr__(self, "pot", None)
+            elif self.pot is None or float(self.pot) != e["value"]:
+                object.__setattr__(self, "pot", e["value"])
+            return
+        object.__setattr__(self, name, value)
+        if name == "pot" and "exposure" in self.__dict__ and value is not None:
+            object.__setattr__(self, "exposure", {"value": float(value), "unit": "POT"})
+
+    @property
+    def schema(self):
+        """The schema this run is written with: ldmgen/1 for POT, ldmgen/1.1 otherwise."""
+        return SCHEMA if self.exposure["unit"] == "POT" else SCHEMA_1_1
 
     def to_json(self):
-        return json.dumps(asdict(self), sort_keys=True)
+        d = asdict(self)
+        if d["exposure"]["unit"] == "POT":
+            del d["exposure"]  # ldmgen/1: byte-for-byte the JSON written before exposure units existed
+        return json.dumps(d, sort_keys=True)
 
     @classmethod
     def from_json(cls, text):
         d = json.loads(text)
         d["model"] = Model(**d["model"])
         return cls(**d)
+
+
+def _exposure(e):
+    """A checked copy of an exposure {"value", "unit"}."""
+    try:
+        value, unit = e["value"], e["unit"]
+    except (KeyError, TypeError):
+        raise ValueError(f"exposure {e!r}: needs 'value' and 'unit'") from None
+    if unit not in EXPOSURE_UNITS:
+        raise ValueError(f"exposure unit {unit!r}: one of {EXPOSURE_UNITS}")
+    if set(e) - {"value", "unit"}:
+        raise ValueError(f"exposure {e!r}: only 'value' and 'unit'")
+    return {"value": None if value is None else float(value), "unit": unit}
 
 
 def _table(columns, n, given):
@@ -181,8 +254,19 @@ class EventRecord:
         r = self.run
         if r.dm_sample not in DM_SAMPLES:
             raise ValueError(f"dm_sample {r.dm_sample!r}: one of {DM_SAMPLES}")
-        if not (r.pot > 0):
-            raise ValueError(f"pot {r.pot}: the weights' POT normalisation must be > 0")
+        e = r.exposure
+        if e["unit"] not in EXPOSURE_UNITS:
+            raise ValueError(f"exposure unit {e['unit']!r}: one of {EXPOSURE_UNITS}")
+        if e["unit"] == "POT":
+            if r.pot is None or not (r.pot > 0):
+                raise ValueError(f"pot {r.pot}: the weights' POT normalisation must be > 0")
+            if float(r.pot) != e["value"]:
+                raise ValueError(f"pot {r.pot} and exposure {e} disagree")
+        else:
+            if e["value"] is None or not (e["value"] > 0):
+                raise ValueError(f"exposure {e}: the weights' normalisation must be > 0")
+            if r.pot is not None:
+                raise ValueError(f"exposure in {e['unit']}: pot must be None, not {r.pot}")
         di = self.scatter["dm_index"]
         if len(di) and (di.max() >= self.n_dm or di.min() < -1):
             raise ValueError("scatter dm_index outside /dm")
@@ -208,12 +292,19 @@ class EventRecord:
         return EventRecord(run, dm, sc, dict(self.frame), extra)
 
     def yield_per_pot(self):
-        """(signal scatters per POT, DM per POT in `dm_sample`)."""
+        """(signal scatters per POT, DM per POT in `dm_sample`). POT runs only: see `yield_per_exposure`."""
+        if self.run.exposure["unit"] != "POT":
+            raise ValueError(f"exposure is in {self.run.exposure['unit']}, not POT: use yield_per_exposure()")
         return float(self.scatter["weight"].sum()) / self.run.pot, float(self.dm["weight"].sum()) / self.run.pot
+
+    def yield_per_exposure(self):
+        """(signal scatters, DM in `dm_sample`) per unit of the run's exposure (per POT, or per fb-1)."""
+        v = self.run.exposure["value"]
+        return float(self.scatter["weight"].sum()) / v, float(self.dm["weight"].sum()) / v
 
     # ---- HDF5 -------------------------------------------------------------------------------------------------
     def save(self, path, compression="gzip"):
-        """Write the record to `path` (HDF5, schema ldmgen/1). Returns the path."""
+        """Write the record to `path` (HDF5; schema ldmgen/1 for a POT run, ldmgen/1.1 otherwise). Returns the path."""
         import h5py
         from . import __version__
         self.validate()
@@ -223,7 +314,7 @@ class EventRecord:
         path = Path(path)
         tmp = path.with_name(path.name + ".tmp")
         with h5py.File(tmp, "w") as f:
-            f.attrs["schema"] = SCHEMA
+            f.attrs["schema"] = self.run.schema
             f.attrs["run"] = self.run.to_json()
             f.attrs["generator"] = self.run.generator
             if self.dm_extra:
@@ -251,9 +342,11 @@ class EventRecord:
         import h5py
         with h5py.File(path, "r") as f:
             schema = f.attrs.get("schema")
-            if schema != SCHEMA:
-                raise ValueError(f"{path}: schema {schema!r}, this ldmgen reads {SCHEMA!r}")
+            if schema not in SCHEMAS:
+                raise ValueError(f"{path}: schema {schema!r}, this ldmgen reads {SCHEMAS}")
             run = RunMeta.from_json(f.attrs["run"])
+            if schema == SCHEMA and run.exposure["unit"] != "POT":
+                raise ValueError(f"{path}: schema {SCHEMA} but exposure in {run.exposure['unit']}")
             tables, frame = [], {}
             for gname in ("dm", "scatter"):
                 g = f[gname]

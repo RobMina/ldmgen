@@ -13,6 +13,10 @@ What BdNMC gives (both implementations):
 - the parent: pi0 (`pion`), eta, or none for proton brem (`V_decay`, `Brem_V`: the V is the first particle);
 - BdNMC's `Dark_Photon` model is a kinetically mixed dark photon with **scalar** DM (src/Kinetic_Mixing.cpp).
 
+Recoils: NCE_electron rows are electrons. NCE_nucleon and NCE_nucleon_baryonic rows (not coherent) are labelled
+proton or neutron from the port's `target` column (0 proton, 1 neutron), with BdNMC's nucleon masses; coherent
+nucleus recoils are refused here for now. Other signal channels keep the electron labels, as before.
+
 `production_offset_m`: cards that place a brem production point at z = 0 (e.g. an absorber) need its beam-frame z
 added to every vertex; it is stored in the record (RunMeta.production_offset_m). 0 for target production.
 """
@@ -25,6 +29,9 @@ import numpy as np
 from ..record import DETECTOR_BEAM_ORIGIN, PARENT_KINDS, EventRecord, Model, RunMeta, source_entry
 
 MASS_ELECTRON = 0.0005109989461  # BdNMC's value (constants.h), as written in its events
+# NCE_nucleon's `target` index -> (PDG, BdNMC's mass in GeV: constants.h, as bdnmc_jax.output.NUCLEONS)
+NUCLEON_TARGETS = ((2212, 0.938272), (2112, 0.939565))
+NUCLEON_CHANNELS = ("NCE_nucleon", "NCE_nucleon_baryonic")
 CHANNEL_PARENT = {"pi0_decay": (111, "meson_decay"), "eta_decay": (221, "meson_decay"),
                   "omega_decay": (223, "meson_decay"), "rho_decay": (113, "meson_decay"),
                   "phi_decay": (333, "meson_decay"), "V_decay": (2212, "proton_brem"),
@@ -79,9 +86,27 @@ def _shift(v, offset):
     return v
 
 
+def _recoils(keys, target, n):
+    """(target_pdg, out_pdg, out_mass) of the scatter rows for a nucleon signal channel; None for every other
+    channel (electron labels)."""
+    if keys.get("signal_channel", "NCE_electron") not in NUCLEON_CHANNELS:
+        return None
+    if keys.get("coherent") == "true":
+        raise NotImplementedError("coherent NCE_nucleon: nucleus recoils are not labelled by this adapter yet")
+    if target is None:
+        raise ValueError(f"{keys['signal_channel']} rows without the port's `target` column")
+    t = np.asarray(target).astype(np.int64)
+    if len(t) != n or np.any((t < 0) | (t >= len(NUCLEON_TARGETS))):
+        raise ValueError("NCE_nucleon `target` must be 0 (proton) or 1 (neutron), one per row")
+    pdg = np.array([NUCLEON_TARGETS[0][0], NUCLEON_TARGETS[1][0]], dtype=np.int32)[t]
+    mass = np.array([NUCLEON_TARGETS[0][1], NUCLEON_TARGETS[1][1]])[t]
+    return pdg, pdg, mass
+
+
 def _assemble(run, event, dm_p4, origin, parent_p4, med_p4, med_mass, vertex, e_p4, chi_p4, weight, channel,
-              frame=None):
-    """One /dm row and one /scatter row per scattered DM (BdNMC's rows are both)."""
+              frame=None, recoils=None):
+    """One /dm row and one /scatter row per scattered DM (BdNMC's rows are both). `recoils`: (target_pdg, out_pdg,
+    out_mass) for nucleon channels; None: electrons."""
     n = len(event)
     pdg, kind = CHANNEL_PARENT.get(channel, (0, "unknown"))
     if kind == "proton_brem":
@@ -92,6 +117,8 @@ def _assemble(run, event, dm_p4, origin, parent_p4, med_p4, med_mass, vertex, e_
     vtx = _shift(vertex, run.production_offset_m)
     sc = {"event": event, "dm_index": np.arange(n), "vertex": vtx, "target_pdg": 11, "out_pdg": 11,
           "out_p4": e_p4, "out_mass": MASS_ELECTRON, "chi_out_p4": chi_p4, "weight": weight}
+    if recoils is not None:
+        sc["target_pdg"], sc["out_pdg"], sc["out_mass"] = recoils
     if frame is not None:
         from ..frames import to_detector
         sc["vertex_det"] = to_detector(vtx, frame)
@@ -120,9 +147,11 @@ def from_jax_result(res, *, version="", image_sha256="", detector="", production
     summary = _jax_summary(res, n)
     run = _run_meta(card_text, "bdnmc-jax", version, image_sha256, summary, source or [], detector,
                     production_offset_m, notes=f"precision {res.get('precision', '')}")
+    target = (np.asarray(c["target"]) if res.get("output_order") else np.asarray(c["target"])[rows]) \
+        if "target" in c else None
     return _assemble(run, np.asarray(event, dtype=np.int64), take("dm"), origin, parent, take("mediator"), med_mass,
                      take("vertex"), take("electron"), take("recoil_dm"), weight, channels[0] if channels else "",
-                     frame)
+                     frame, _recoils(keys, target, n))
 
 
 def _jax_summary(res, n_rows):
@@ -162,7 +191,8 @@ def from_jax_hdf5(path, *, version="", image_sha256="", detector="", production_
     return _assemble(run, np.asarray(col["event"], dtype=np.int64), f8("dm"),
                      f8("origin") if "origin" in col else np.zeros((n, 4)), f8("parent"), f8("mediator"),
                      f8("med_mass") if "med_mass" in col else np.full(n, m_v), f8("vertex"), f8("electron"),
-                     f8("recoil_dm"), f8("weight"), channels[0] if channels else "", frame)
+                     f8("recoil_dm"), f8("weight"), channels[0] if channels else "", frame,
+                     _recoils(keys, col.get("target"), n))
 
 
 # ---- stock BdNMC ---------------------------------------------------------------------------------------------

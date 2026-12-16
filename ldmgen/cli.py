@@ -57,9 +57,10 @@ def cmd_convert(a):
         rec = ADAPTERS[a.format](a.input, detector=a.detector or None, image_sha256=a.image_sha256 or None,
                                  version=a.version or None)
     rec.save(a.out)
-    y_sc, y_dm = rec.yield_per_pot()
-    print(f"{a.out}: {rec.n_dm} DM, {rec.n_scatter} scatters; {y_sc:.6g} signal/POT, {y_dm:.6g} DM/POT "
-          f"({rec.run.dm_sample}); pot {rec.run.pot:g}")
+    y_sc, y_dm = rec.yield_per_exposure()
+    e = rec.run.exposure
+    print(f"{a.out}: {rec.n_dm} DM, {rec.n_scatter} scatters; {y_sc:.6g} signal/{e['unit']}, {y_dm:.6g} "
+          f"DM/{e['unit']} ({rec.run.dm_sample}); exposure {e['value']:g} {e['unit']}")
 
 
 def cmd_info(a):
@@ -67,9 +68,14 @@ def cmd_info(a):
     d = json.loads(rec.run.to_json())
     if not a.card:
         d["card"] = f"<{len(rec.run.card)} characters; --card to print>"
-    y_sc, y_dm = rec.yield_per_pot()
-    d["counts"] = {"dm": rec.n_dm, "scatter": rec.n_scatter, "signal_per_pot": y_sc, "dm_per_pot": y_dm,
-                   "vertex_det": "vertex_det" in rec.scatter}
+    y_sc, y_dm = rec.yield_per_exposure()
+    if rec.run.exposure["unit"] == "POT":
+        d["counts"] = {"dm": rec.n_dm, "scatter": rec.n_scatter, "signal_per_pot": y_sc, "dm_per_pot": y_dm,
+                       "vertex_det": "vertex_det" in rec.scatter}
+    else:
+        d["counts"] = {"dm": rec.n_dm, "scatter": rec.n_scatter, "signal_per_exposure": y_sc,
+                       "dm_per_exposure": y_dm, "exposure": rec.run.exposure,
+                       "vertex_det": "vertex_det" in rec.scatter}
     print(json.dumps(d, indent=1))
 
 
@@ -116,7 +122,7 @@ def cmd_select(a):
         mask &= np.isin(col, [type(col.flat[0])(x) for x in v.split(",")])
     sub = rec.select_dm(mask, " and ".join(a.where))
     sub.save(a.out)
-    print(f"{a.out}: {sub.n_dm} of {rec.n_dm} DM ({' and '.join(a.where)}); {sub.yield_per_pot()[1]:.6g} DM/POT")
+    print(f"{a.out}: {sub.n_dm} of {rec.n_dm} DM ({' and '.join(a.where)}); {sub.yield_per_exposure()[1]:.6g} DM/{sub.run.exposure['unit']}")
 
 
 def cmd_detector(a):
@@ -125,7 +131,7 @@ def cmd_detector(a):
     cub = detector.Cuboid.from_card(Path(a.card).read_text())
     sub = detector.to_detector_sample(rec, cub, a.detector)
     sub.save(a.out)
-    print(f"{a.out}: {sub.n_dm} of {rec.n_dm} chi cross the box; {sub.yield_per_pot()[1]:.6g} chi/POT")
+    print(f"{a.out}: {sub.n_dm} of {rec.n_dm} chi cross the box; {sub.yield_per_exposure()[1]:.6g} chi/{sub.run.exposure['unit']}")
 
 
 def cmd_signal(a):

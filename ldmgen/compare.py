@@ -44,8 +44,8 @@ def angle_to_z(p4):
 
 
 def quantities(rec):
-    """{name: (values, weights per POT)} for the record."""
-    dm, sc, pot = rec.dm, rec.scatter, rec.run.pot
+    """{name: (values, weights per POT)} for the record (per unit of its exposure: POT, or fb-1)."""
+    dm, sc, pot = rec.dm, rec.scatter, rec.run.exposure["value"]
     wd, ws = dm["weight"] / pot, sc["weight"] / pot
     out = {}
     if rec.n_dm:
@@ -89,6 +89,10 @@ def _edges(values, kind, nbins):
 
 def compare(records, labels=None, nbins=40, allow_model_mismatch=False, rescale_to=None):
     labels = list(labels or [r.run.generator for r in records])
+    units = {r.run.exposure["unit"] for r in records}
+    if len(units) > 1:
+        raise ValueError(f"the records' exposures are in different units {sorted(units)}: yields per POT and per "
+                         "fb-1 cannot be compared")
     ref = records[0].run.model
     warnings = []
     for r, lab in zip(records[1:], labels[1:]):
@@ -111,15 +115,16 @@ def compare(records, labels=None, nbins=40, allow_model_mismatch=False, rescale_
         q = quantities(r)
         q = {k: (v, w * (f_dm if QUANTITIES[k][0] == "dm" else f_sc)) for k, (v, w) in q.items()}
         qs.append(q)
-        y_sc, y_dm = r.yield_per_pot()
+        y_sc, y_dm = r.yield_per_exposure()  # per POT for POT runs (the *_per_pot keys), else per fb-1
         s = r.run.summary
         yields = {"signal_per_pot": y_sc * f_sc, "dm_per_pot": y_dm * (f_dm if r.run.dm_sample != "scattered"
                                                                           else f_sc),
                   "dm_sample": r.run.dm_sample}
         if "dm_reaching_detector" in s:
-            yields["dm_reaching_detector_per_pot"] = s["dm_reaching_detector"] / r.run.pot * f_dm
+            yields["dm_reaching_detector_per_pot"] = s["dm_reaching_detector"] / r.run.exposure["value"] * f_dm
         inputs.append({"label": lab, "generator": r.run.generator, "version": r.run.generator_version,
                        "detector": r.run.detector, "production": r.run.production, "pot": r.run.pot,
+                       "exposure": dict(r.run.exposure),
                        "model": vars(r.run.model), "n_dm": r.n_dm, "n_scatter": r.n_scatter, "yields": yields,
                        "scale": {"scatter": f_sc, "dm": f_dm}})
     hists = {}

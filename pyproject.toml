@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ldmgen"
-version = "0.1.1"
-description = "Generator-neutral LDM event record (ldmgen/1 HDF5), HepMC3/LdmHepMC public layer, adapters, HEPEVT sinks"
+version = "0.2.0"
+description = "LDM source -> flux -> interaction layer: generator-neutral event record (ldmgen/1 HDF5), production sources, beam frames, detector registry, HepMC3/LdmHepMC, HEPEVT sinks"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "Apache-2.0" }

@@ -1,5 +1,9 @@
 # ldmgen
 
+**Scope: the light-dark-matter source → flux → interaction layer** (production sources and their exposure, the
+event record, beam frames and placements, the detector registry, DM scattering, sinks). Generic transport and
+detector-response kernels stay out of it.
+
 One event record for every light-dark-matter generator (BdNMC stock and JAX port, MadDump, PETITE, G4DarkBreM,
 DMG4). With it you can compare the generators at one model point and feed any of them into detector chains the same
 way. Agreed layers: **`ldmgen/1` HDF5** (analysis), **HepMC3 + LdmHepMC** (public interchange), **HEPEVT /
@@ -32,20 +36,22 @@ python -m ldmgen compare a.h5 b.h5 --labels "A,B" --out compare.json --plot plot
 python -m ldmgen schema                # the column table below
 ```
 
-## The record (schema `ldmgen/1`)
+## The record (schema `ldmgen/1`, `ldmgen/1.1`)
 
 The record is one HDF5 file per run: one generator at one model point, and optionally one detector.
 
-- **root attributes:** `schema` = `ldmgen/1`, `generator`, and `run`, which is `RunMeta` as JSON:
+- **root attributes:** `schema` (`ldmgen/1` for POT runs, `ldmgen/1.1` for other exposures), `generator`, and
+  `run`, which is `RunMeta` as JSON:
 
 | field | meaning |
 |---|---|
 | `generator`, `generator_version`, `image_sha256` | which code made it, in which container |
 | `model` | `name` (`vector_portal`), `epsilon`, `alpha_D`, `m_chi`, `m_V` (GeV), `dm_spin` (`scalar`, `fermion`, `majorana`), `params` (anything else) |
-| `pot` | the weights are per this many protons on target |
+| `pot` | the weights are per this many protons on target (null in `ldmgen/1.1`) |
+| `exposure` | `{"value", "unit"}`, unit `POT` or `fb-1`: what the weights are normalised to. Written only in `ldmgen/1.1`; a POT run carries it as `pot` |
 | `dm_sample` | what `/dm` holds: `produced` (every chi made), `detector` (chi whose line crosses the detector) or `scattered` (only the chi that scattered) |
 | `production` | the channel, named as the generator names it (`pi0_decay`, `Brem_V`, ...) |
-| `detector` | `nova-nd`, `dune-ndlar`, or empty for a production-only sample |
+| `detector` | `nova-nd`, `dune-ndlar`, a registry name (`ldmgen.detectors`), or empty for a production-only sample |
 | `beam` | beam particle, energy and target |
 | `source` | the converted files, each with its path, format and sha256 |
 | `card` | the generator's card or configuration, verbatim |
@@ -85,8 +91,22 @@ upstream face is at z = -0.6165 m), and the LBNF target point of bdnmc-dune's 57
 recorded in `run.beam.origin` (`numi-target-centre`, `lbnf-target`), and `compare` warns when the records' origins
 differ. Times are counted from the primary interaction.
 
-**Weights:** `sum(weight) / pot` is a yield per POT. An unweighted generator gives every row the same weight, e.g.
-BdNMC's se / N.
+**Weights:** `sum(weight) / pot` is a yield per POT (`yield_per_pot`); in general `sum(weight) /
+exposure["value"]` is a yield per POT or per fb⁻¹ (`yield_per_exposure`). An unweighted generator gives every row
+the same weight, e.g. BdNMC's se / N.
+
+**Exposure and schema versions:** a POT run is written as `ldmgen/1`, byte for byte as before exposure units existed
+(its `run` JSON has `pot` and no `exposure`), so older readers keep reading it. A run in fb⁻¹ is written as
+`ldmgen/1.1` (`pot` null, `exposure` set). This version reads both; an `ldmgen/1` file reads with exposure
+(pot, POT). In Python, `RunMeta(..., pot=None, ..., exposure={"value": 3000, "unit": "fb-1"})`; for POT runs
+`run.pot` and `run.exposure` stay in step.
+
+**LHC beam frame (`atlas-ip`):** origin at IP1, +z along the line of sight (the tangent to the beam at the IP)
+towards the detector, +y up. FASER (TI12, about 480 m east) and the FPF (627-702 m west) are on opposite sides of
+IP1, each on its own +z. `frames.line_of_sight(origin="atlas-ip", distance_m, offset_m=(x, y), tilt=(pitch, yaw))`
+places a detector: its centre at (x, y, distance_m), its axes the beam axes turned by the tilt. The transform
+convention is unchanged (detector = R (beam - origin), cm and ns); `frames.to_beam` inverts it, and `dtype=np.float32`
+runs it in float32.
 
 **Model note:** BdNMC's `Dark_Photon` model has **scalar** DM (`src/Kinetic_Mixing.cpp`). A fermion-DM sample from
 another generator is a different model point, and `compare` refuses it unless told otherwise.
@@ -94,12 +114,35 @@ another generator is a different model point, and `compare` refuses it unless to
 **NOvA-private records:** a NOvA record that embeds surveyed ND placement (card and optional `--nova-frame`
 `vertex_det`) must stay in collaboration-private storage and must never be committed here.
 
+## Production sources (`ldmgen.sources`)
+
+A `ProductionSource` gives `rows()` (weighted parents: `pdg`, `p4` [E, px, py, pz] GeV, `vertex` [x, y, z, t] m and s,
+`weight` = parents for the exposure) and `exposure()` ({"value", "unit"}). Two adapters over existing formats:
+- `BdNMCParticleList` (also `.from_card(card)`): BdNMC's `particle_list` file with BdNMC's normalisation made
+  explicit (`normalisation()`): the N rows stand for POT x pi0_per_POT x meson_per_pi0 mesons, so each weighs that
+  / N; E is recomputed from BdNMC's meson mass, as stock does;
+- `WeightedRows`: any weighted parent arrays with an exposure.
+
+## Detector registry (`ldmgen.detectors`)
+
+Public boxes for the LHC forward detectors, each with the numbers it is taken from, placed on the line of sight with
+`detectors.placement(name, distance_m)` and turned into a `detector.Cuboid` with `detectors.cuboid(...)`:
+
+| name | box, m (x, y, z) | source |
+|---|---|---|
+| `fpf-flare10` | 1.0 x 1.0 x 7.0 (fiducial; active TPC 1.8 x 1.8 x 7.0) | FPF 2025 (arXiv:2411.04175) VI; FPF LoI (arXiv:2510.26260) IV.1 |
+| `fpf-fasernu2` | 0.40 x 0.40 x 6.6 (tungsten target) | FPF 2025 (arXiv:2411.04175) IV; the LoI (IV.2) gives 0.25 x 0.64 x 6.6 |
+| `faser-fortvne` | 0.25 x 0.60 x 1.0, 1/3 W by thickness; **caricature**, not a design | arXiv:2503.19775 sections 2 and 4 |
+| `fpf-formosa` | 1.9 x 1.9 x 4.8 (with steel frame; scintillator 1.0 x 1.0 x 4.0) | FPF LoI (arXiv:2510.26260) IV.4 |
+
+`nova-nd` and `dune-ndlar` keep their frames in bdnmc-nova and bdnmc-dune (`frames.nova`, `frames.dune`).
+
 ## Adapters
 
 | name | input | status |
 |---|---|---|
 | `bdnmc-stock` | stock BdNMC `output_mode comprehensive` `events.dat` + its card | implemented; validated against the port's text writer |
-| `bdnmc-jax` | the JAX port's HDF5 (`bdnmc_jax.output.write_hdf5`); `adapters.bdnmc.from_jax_result` for a result in memory | implemented; validated through both chains on UVA |
+| `bdnmc-jax` | the JAX port's HDF5 (`bdnmc_jax.output.write_hdf5`); `adapters.bdnmc.from_jax_result` for a result in memory. NCE_nucleon rows are labelled proton or neutron from the port's `target` column (coherent nucleus recoils refused) | implemented; validated through both chains |
 | `bdnmc-listref` | BdNMC JAX port's DM crossing the detector (pass-1 hits: dm, origin, L), unbiased: the common-scatterer input | implemented |
 | `maddump` | a MadDump run's `out/`: `compare/maddump_events_det.csv.gz` (scatters in the BdNMC detector, beam frame, per-POT weights) by default, or the container LHE (`--maddump-source lhe`, no vertices) | implemented; checked on the DUNE smoke sample |
 | `petite` | the PETITE driver's merged HDF5 (`generators/petite/`, near-ldmgen/1, chi crossing the detector; `emseed` seeds rename `pi0_*` to `seed_*`) | implemented; run on the 2026-11-16 merged files |
@@ -156,8 +199,11 @@ shaped like a `bdnmc_jax` result:
 - **DUNE:** `bdnmc_dune.hepevt.write`, one interaction point per event, with `events.hepevt.index.csv`.
 
 Both call `bdnmc_jax.output.write_hepevt`. For BdNMC records the output is byte-identical to the chains' own path
-(tests, and on UVA with the 2026-11 reference cards). That writer only writes recoil electrons, so records with
-nucleon or nucleus recoils are refused (NotImplementedError) until the writer learns them.
+(tests, and with the 2026-11 reference cards). That writer only writes recoil electrons, so records with nucleon or
+nucleus recoils are refused by these chain exporters (NotImplementedError) until the writer learns them.
+
+The public sinks (`ldmgen.hepevt`, `ldmgen.hepmc3`) write elastic chi e, chi p and chi n scatters (recoil PDG 11,
+2212, 2112, equal to the target); other recoils are refused.
 
 **DUNE frame:** taken from the card's cuboid for records that carry a BdNMC card (BdNMC, and MadDump runs on a BdNMC card), otherwise from bdnmc-dune's published configuration
 (`--frame-from config`, `--off-axis` for DUNE-PRISM).

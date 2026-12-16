@@ -111,4 +111,4 @@ def expected_signal(rec, card_text, e_min=None, e_max=None):
     L = rec.dm_extra["L_det"]
     E = jnp.asarray(rec.dm["p4"][:, 0])
     prob = np.asarray(el.scatter_probability(sc, E, jnp.asarray(L), cub.electron_density_cm3))
-    return float(np.sum(rec.dm["weight"] * prob) / rec.run.pot), prob
+    return float(np.sum(rec.dm["weight"] * prob) / rec.run.exposure["value"]), prob
