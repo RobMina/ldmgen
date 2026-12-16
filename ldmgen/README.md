@@ -180,7 +180,7 @@ chi rows (/dm: p4, production vertex, weight; any dm_sample but "scattered")
   numbers (expected signal per POT, the sample's, chi in/crossing, electron density, window),
   `run.summary["production_card"]` the generator's card. Production rows without a time get t = 0 (counted).
 - **Checks:** `tests/test_bdnmc_chains.py` (`test_scatter_*`: closure on BdNMC's pass 1 and pass 2, misses,
-  both exporters) and a separate validation campaign, all passing (2026-11-17):
+  both exporters) and a separate validation campaign (not in this repository), all passing (2026-11-17):
   - **BdNMC's own rows**, NOvA and DUNE reference cards: the signal equals BdNMC's `se_weighted` to 1e-15. The
     unweighted counts agree within 1.4 sigma, and the recoil and vertex spectra pass KS against BdNMC (p 0.37-0.93)
     and against stock BdNMC (0.27-0.84).
@@ -188,7 +188,7 @@ chi rows (/dm: p4, production vertex, weight; any dm_sample but "scattered")
     scatter step to 1.5e-7.
   - **GENIE DME** T_e spectra at 1, 5 and 20 GeV: chi2/ndf 36/34, 35/36 and 26/35.
 - **GENIE later:** GENIE's BDM module (DME channel) reproduces the same cross section and spectra
-  (cross-checked separately); it would add nucleon channels and fermion DM. It needs a DM-enabled GENIE for
+  (cross-checked separately, not in this repository); it would add nucleon channels and fermion DM. It needs a DM-enabled GENIE for
   DUNE and a nugen change or a standalone step for NOvA.
 
 ## Exporters

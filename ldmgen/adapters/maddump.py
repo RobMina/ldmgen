@@ -1,5 +1,5 @@
-"""MadDump (MG5_aMC plugin) adapters, for MadDump runs in its native output format (MadDump README "Native
-output"; format as of 2026-11-16).
+"""MadDump (MG5_aMC plugin) adapters, for MadDump runs in their native output format (as of 2026-11-16, described
+below).
 
 A run's `out/` directory holds:
 - `compare/maddump_events_det.csv.gz`: the chi e- -> chi e- scatters inside the real BdNMC detector (MadDump
