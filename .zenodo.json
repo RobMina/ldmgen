@@ -19,12 +19,5 @@
     "beam dump",
     "particle physics"
   ],
-  "access_right": "open",
-  "related_identifiers": [
-    {
-      "identifier": "https://github.com/RobMina/ldmgen/tree/v0.1.1",
-      "relation": "isSupplementTo",
-      "scheme": "url"
-    }
-  ]
+  "access_right": "open"
 }
