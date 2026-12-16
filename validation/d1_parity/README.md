@@ -17,3 +17,8 @@ python parity.py compare --old WORK/old --new WORK/new --readback-old WORK/readb
 ```
 
 `<chains>`: bdnmc-nova, bdnmc-dune and the bdnmc-jax port at the commits pinned in `pyproject.toml`'s `chains` extra.
+
+`compare` also checks that the run is the intended one: the baseline reports ldmgen 0.1.1 and the branch 0.2.0 (in
+`produce`, `readback` and every record's `ldmgen_version`), both sides have the same four cases, two NOvA exports and
+one DUNE export, and each DUNE export wrote its index file. The `extras` step builds its NCE_nucleon record with
+`bdnmc.from_jax_result`, so the in-memory adapter path is covered as well as the HDF5 one.

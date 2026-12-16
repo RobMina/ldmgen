@@ -29,7 +29,7 @@ def test_secondary_numbers():
     flare = detectors.get("fpf-flare10")
     assert flare.extra["active_size_m"] == (1.8, 1.8, 7.0)
     # 3 x 7 modules of 1.0 x 0.6 x 1.8 m make the active volume (FPF 2025)
-    mx, my, mz = flare.extra["tpc_module_m"]
+    mx, my, mz = flare.extra["tpc_module_m_as_quoted"]
     assert (3 * my, mz, 7 * mx) == pytest.approx(flare.extra["active_size_m"])
     formosa = detectors.get("fpf-formosa")
     bx, by, bz = formosa.extra["bar_m"]

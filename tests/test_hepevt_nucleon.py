@@ -31,7 +31,7 @@ def _record(pdgs, digits=None, seed=5):
     vtx = np.column_stack([q(rng.uniform(-1, 1, (n, 2))), q(rng.uniform(490, 500, n)), np.zeros(n)])
     dm = {"event": np.arange(n), "p4": chi_in, "vertex": np.zeros((n, 4)), "parent_pdg": 111, "parent_kind": 1,
           "weight": w}
-    sc = {"event": np.arange(n), "dm_index": np.arange(n), "vertex": vtx, "target_pdg": pdgs, "out_pdg": pdgs,
+    sc = {"event": np.arange(n), "dm_index": np.arange(n), "vertex": vtx, "target_pdg": pdgs.copy(), "out_pdg": pdgs,
           "out_p4": out, "out_mass": mass, "chi_out_p4": chi_out, "weight": w}
     return EventRecord.build(run, dm, sc)
 
@@ -82,7 +82,7 @@ def test_hepevt_writes_nucleons_exactly(tmp_path):
         out = rec.scatter["out_p4"][i]
         # px py pz E as written equal the record's (values within the text's 8 significant digits: exact)
         np.testing.assert_allclose(b[:4], [*out[1:], out[0]], rtol=1e-12, atol=0)
-        assert b[4] == pytest.approx(M[pdgs[i]], rel=1e-12)
+        assert b[4] == float(f"{M[pdgs[i]]:.8g}")              # the mass as the text holds it
         np.testing.assert_allclose(c[:4], [*rec.scatter["chi_out_p4"][i][1:], rec.scatter["chi_out_p4"][i][0]],
                                    rtol=1e-12, atol=0)
         np.testing.assert_allclose(b[6:9], rec.scatter["vertex"][i][:3] * 100.0, rtol=1e-12, atol=0)
@@ -162,6 +162,9 @@ def test_bdnmc_jax_nce_nucleon_sample(tmp_path):
     np.testing.assert_array_equal(rec.scatter["target_pdg"], rec.scatter["out_pdg"])
     np.testing.assert_array_equal(rec.scatter["out_mass"],
                                   np.where(rec.scatter["out_pdg"] == 2212, 0.938272, 0.939565))
+    assert rec.scatter["target_pdg"] is not rec.scatter["out_pdg"]
+    m, p3 = rec.scatter["out_mass"], rec.scatter["out_p4"][:, 1:]
+    np.testing.assert_allclose(rec.scatter["out_p4"][:, 0], np.sqrt(m ** 2 + (p3 ** 2).sum(1)), rtol=1e-14, atol=0)
     h5 = tmp_path / "port.h5"
     output.write_hdf5(res, h5)
     via_h5 = bdnmc.from_jax_hdf5(h5)

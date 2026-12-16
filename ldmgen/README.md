@@ -88,8 +88,8 @@ The record is one HDF5 file per run: one generator at one model point, and optio
 **Beam frame:** BdNMC's frame for each experiment: +z along the primary beam, +y up, and the origin at the point
 the experiment's detector placement is measured from. That is the centre of the NuMI target for NOvA (its
 upstream face is at z = -0.6165 m), and the LBNF target point of bdnmc-dune's 574 m for DUNE. The origin is
-recorded in `run.beam.origin` (`numi-target-centre`, `lbnf-target`), and `compare` warns when the records' origins
-differ. Times are counted from the primary interaction.
+recorded in `run.beam.origin` (`numi-target-centre`, `lbnf-target`, `atlas-ip` for the LHC forward detectors), and
+`compare` warns when the records' origins differ. Times are counted from the primary interaction.
 
 **Weights:** `sum(weight) / pot` is a yield per POT (`yield_per_pot`); in general `sum(weight) /
 exposure["value"]` is a yield per POT or per fb⁻¹ (`yield_per_exposure`). An unweighted generator gives every row

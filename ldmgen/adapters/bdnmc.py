@@ -14,8 +14,10 @@ What BdNMC gives (both implementations):
 - BdNMC's `Dark_Photon` model is a kinetically mixed dark photon with **scalar** DM (src/Kinetic_Mixing.cpp).
 
 Recoils: NCE_electron rows are electrons. NCE_nucleon and NCE_nucleon_baryonic rows (not coherent) are labelled
-proton or neutron from the port's `target` column (0 proton, 1 neutron), with BdNMC's nucleon masses; coherent
-nucleus recoils are refused here for now. Other signal channels keep the electron labels, as before.
+proton or neutron from the port's `target` column (0 proton, 1 neutron), with BdNMC's nucleon masses, and their
+energy rebuilt from the momentum in float64 as the port's own writers do (`output.recoil_energy`: a float32 run
+cannot hold the kinetic energy in E); coherent nucleus recoils are refused here for now. Other signal channels keep
+the electron labels, as before.
 
 `production_offset_m`: cards that place a brem production point at z = 0 (e.g. an absorber) need its beam-frame z
 added to every vertex; it is stored in the record (RunMeta.production_offset_m). 0 for target production.
@@ -100,7 +102,15 @@ def _recoils(keys, target, n):
         raise ValueError("NCE_nucleon `target` must be 0 (proton) or 1 (neutron), one per row")
     pdg = np.array([NUCLEON_TARGETS[0][0], NUCLEON_TARGETS[1][0]], dtype=np.int32)[t]
     mass = np.array([NUCLEON_TARGETS[0][1], NUCLEON_TARGETS[1][1]])[t]
-    return pdg, pdg, mass
+    return pdg, pdg.copy(), mass
+
+
+def _nucleon_energy(p4, mass):
+    """The recoil's four-momenta with E = m + p^2 / (sqrt(m^2 + p^2) + m), in float64 (bdnmc_jax output.recoil_energy)."""
+    p4 = np.array(p4, dtype=np.float64)
+    p2 = (p4[:, 1:] ** 2).sum(axis=1)
+    p4[:, 0] = mass + p2 / (np.sqrt(mass * mass + p2) + mass)
+    return p4
 
 
 def _assemble(run, event, dm_p4, origin, parent_p4, med_p4, med_mass, vertex, e_p4, chi_p4, weight, channel,
@@ -119,6 +129,7 @@ def _assemble(run, event, dm_p4, origin, parent_p4, med_p4, med_mass, vertex, e_
           "out_p4": e_p4, "out_mass": MASS_ELECTRON, "chi_out_p4": chi_p4, "weight": weight}
     if recoils is not None:
         sc["target_pdg"], sc["out_pdg"], sc["out_mass"] = recoils
+        sc["out_p4"] = _nucleon_energy(e_p4, recoils[2])
     if frame is not None:
         from ..frames import to_detector
         sc["vertex_det"] = to_detector(vtx, frame)

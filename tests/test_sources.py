@@ -43,6 +43,8 @@ def test_particle_list_parse_rules():
     commas = parse_particle_list("1,2,3,4\n", False)
     np.testing.assert_array_equal(tabs, commas)
     np.testing.assert_array_equal(parse_particle_list("1d0 2 3 4\n", False)[0, :3], [1, 2, 3])
+    assert parse_particle_list("2.5d-3 0 1 1\n", False)[0, 0] == 2.5     # stod: the leading number
+    assert parse_particle_list("1.5abc 0 1 1\n", False)[0, 0] == 1.5
     for bad in ("1 2 3\n", "1 2 x 4\n", "1  2 3 4\n", "# only a comment\n"):
         with pytest.raises(ValueError):
             parse_particle_list(bad, False)
@@ -87,14 +89,53 @@ signal_channel NCE_electron
 """)
     glob, chans = card_channels(card.read_text())
     assert glob["POT"] == "3e20" and [c["production_channel"] for c in chans] == ["pi0_decay", "eta_decay"]
-    src = BdNMCParticleList.from_card(card, "eta_decay")
+    src = BdNMCParticleList.from_card(card, "eta_decay", base_dir=tmp_path)   # stock: relative to the cwd
     assert src.pdg == 221 and src.position and src.n == 3
     assert src.normalisation()["parents"] == pytest.approx(3e20 * 1.5 * 0.0627, rel=1e-15)
-    assert BdNMCParticleList.from_card(card, 1).normalisation() == src.normalisation()
+    assert BdNMCParticleList.from_card(card, 1, base_dir=tmp_path).normalisation() == src.normalisation()
     with pytest.raises(ValueError, match="particle_list"):
-        BdNMCParticleList.from_card(card, 0)
+        BdNMCParticleList.from_card(card, 0, base_dir=tmp_path)
     with pytest.raises(ValueError):
-        BdNMCParticleList.from_card(card, "phi_decay")
+        BdNMCParticleList.from_card(card, "phi_decay", base_dir=tmp_path)
+
+
+def test_card_rules_follow_stock():
+    """A repeated top-level key keeps its last value; a channel block ends at the first line that is not a channel
+    key, so a later meson_per_pi0 is top level."""
+    glob, chans = card_channels("""POT 1e20
+production_channel pi0_decay
+production_distribution particle_list
+# a comment inside the block
+particle_list_file a.txt
+signal_channel NCE_electron
+meson_per_pi0 0.5
+POT 2e20
+""")
+    assert glob["POT"] == "2e20" and glob["meson_per_pi0"] == "0.5"
+    assert chans == [{"production_channel": "pi0_decay", "production_distribution": "particle_list",
+                      "particle_list_file": "a.txt"}]
+
+
+def test_card_matches_the_jax_port(tmp_path):
+    """Channels and top-level keys as bdnmc_jax.card.parse_card reads them, where the port is installed."""
+    card = pytest.importorskip("bdnmc_jax.card")
+    text = """model Dark_Photon
+POT 3e20
+pi0_per_POT 1.5
+production_channel eta_decay
+production_distribution particle_list
+particle_list_file lists/eta.txt
+meson_per_pi0 0.0627
+signal_channel NCE_electron
+POT 4e20
+"""
+    p = tmp_path / "c.dat"
+    p.write_text(text)
+    c = card.parse_card(p)
+    glob, chans = card_channels(text)
+    assert glob == c.keymap
+    assert [ch["production_channel"] for ch in chans] == [ch.production_channel for ch in c.channels]
+    assert chans[0]["particle_list_file"] == c.channels[0].raw["particle_list_file"]
 
 
 def test_parse_matches_the_jax_port():

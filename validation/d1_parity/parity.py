@@ -22,6 +22,8 @@ import time
 import numpy as np
 
 CREATED = "2026-12-16T00:00:00+00:00"   # the same `created` in both runs, so records can be compared whole
+BASELINE_VERSION, BRANCH_VERSION = "0.1.1", "0.2.0"   # criteria.json "baseline" and this branch
+N_CASES, N_NOVA, N_DUNE = 4, 2, 1                    # criteria.json "inputs": four cases, two NOvA and one DUNE export
 
 
 def sha(path):
@@ -168,6 +170,8 @@ def _h5_diff(pa, pb):
             if set(ga) != set(gb):
                 diffs.append(f"{prefix}: members {sorted(set(ga) ^ set(gb))}")
             for k in set(ga.attrs) | set(gb.attrs):
+                if prefix == "" and k == "run":
+                    continue  # compared above, ldmgen_version excepted
                 if k not in ga.attrs or k not in gb.attrs or np.any(ga.attrs[k] != gb.attrs[k]):
                     diffs.append(f"{prefix}: attribute {k}")
             for k in sorted(set(ga) & set(gb)):
@@ -195,9 +199,16 @@ def cmd_compare(a):
          "checks": {}}
     rec_ok, nova_ok, dune_ok, pub_info = True, True, True, True
     n_nova = n_dune = 0
+    # the run is only valid with the intended code on each side and the full case set fixed in criteria.json
+    setup = {"baseline_version": po["ldmgen_version"] == BASELINE_VERSION,
+             "branch_version": pn["ldmgen_version"] == BRANCH_VERSION,
+             "same_cases": set(po["cases"]) == set(pn["cases"]) and len(po["cases"]) == N_CASES}
     for name, co in po["cases"].items():
-        cn = pn["cases"][name]
+        cn = pn["cases"].get(name)
+        if cn is None:
+            continue
         diffs, versions = _h5_diff(old / f"{name}.h5", new / f"{name}.h5")
+        rec_ok &= versions == (BASELINE_VERSION, BRANCH_VERSION)
         c = {"n_dm": co["n_dm"], "n_scatter": co["n_scatter"], "counts_equal": {k: co[k] == cn[k] for k in co
                                                                                 if k != "seconds"},
              "record_identical": not diffs, "record_diffs": diffs[:10], "ldmgen_versions": versions}
@@ -214,6 +225,9 @@ def cmd_compare(a):
                 else:
                     dune_ok &= same
                     n_dune += key == "dune"
+        if "dune" in co:   # a DUNE export must have written its index as well
+            dune_ok &= (old / f"{name}.dune.hepevt.index.csv").exists() and \
+                (new / f"{name}.dune.hepevt.index.csv").exists()
         c["pub_hepevt_identical"] = sha(old / f"{name}.pub.hepevt") == sha(new / f"{name}.pub.hepevt")
         lo = [ln for ln in (old / f"{name}.pub.hepmc3").read_text().splitlines() if "LdmgenVersion" not in ln]
         ln_ = [ln for ln in (new / f"{name}.pub.hepmc3").read_text().splitlines() if "LdmgenVersion" not in ln]
@@ -221,13 +235,15 @@ def cmd_compare(a):
         pub_info &= c["pub_hepevt_identical"] and c["pub_hepmc3_identical_but_version"]
         s["cases"][name] = c
     ro, rn = json.loads(Path(a.readback_old).read_text()), json.loads(Path(a.readback_new).read_text())
-    read_ok = ro["records"] == rn["records"] and len(ro["records"]) > 0
+    read_ok = (ro["records"] == rn["records"] and len(ro["records"]) == N_CASES
+               and (ro["ldmgen_version"], rn["ldmgen_version"]) == (BASELINE_VERSION, BRANCH_VERSION))
     ex = json.loads(Path(a.extras).read_text())
+    s["setup"] = setup
     s["checks"] = {
-        "records_identical": rec_ok,
+        "records_identical": rec_ok and all(setup.values()),
         "ldmgen_1_reads_back_identically": read_ok,
-        "nova_hepevt_byte_identical": nova_ok and n_nova > 0,
-        "dune_hepevt_byte_identical": dune_ok and n_dune > 0,
+        "nova_hepevt_byte_identical": nova_ok and n_nova == N_NOVA,
+        "dune_hepevt_byte_identical": dune_ok and n_dune == N_DUNE,
         "frame_round_trip": ex["frames"]["pass"],
         "nce_nucleon_sample": ex["nce_nucleon"]["pass"],
     }
@@ -236,7 +252,8 @@ def cmd_compare(a):
     s["extras"] = ex
     s["verdict"] = "identical" if all(s["checks"].values()) else "DIFFERENT"
     Path(a.out).write_text(json.dumps(s, indent=1))
-    print(json.dumps({"verdict": s["verdict"], "checks": s["checks"], "informational": s["informational"]}, indent=1))
+    print(json.dumps({"verdict": s["verdict"], "setup": setup, "checks": s["checks"],
+                      "informational": s["informational"]}, indent=1))
     return 0 if s["verdict"] == "identical" else 1
 
 

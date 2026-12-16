@@ -26,6 +26,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol, runtime_checkable
 
+import re
+
 import numpy as np
 
 from .record import EXPOSURE_UNITS, _exposure
@@ -35,8 +37,19 @@ ROW_KEYS = ("pdg", "p4", "vertex", "weight")
 # channel's meson mass and the row's momentum, E = sqrt(m^2 + p^2) (the file's E column is read but not used)
 BDNMC_MESON_MASS = {111: 0.1349766, 221: 0.547862, 223: 0.78265, 113: 0.77527, 333: 1.019461}
 BDNMC_CHANNEL_PDG = {"pi0_decay": 111, "eta_decay": 221, "omega_decay": 223, "rho_decay": 113, "phi_decay": 333}
-# card keys that belong to the production channel opened by the last `production_channel` line (stock Parameter)
-_CHANNEL_KEYS = {"production_distribution", "particle_list_file", "particle_list_position", "meson_per_pi0"}
+# Stock Parameter.cpp's blocks (as bdnmc_jax.card): `material` and `production_channel` consume the following lines
+# while their keys are recognised; the first other line goes back to the top level.
+_MATERIAL_KEYS = {"number_density", "proton_number", "neutron_number", "electron_number", "mass"}
+_CHANNEL_KEYS = {
+    "production_distribution", "particle_list_file", "meson_per_pi0", "parton_V_neutron_file",
+    "parton_V_proton_file", "proton_pdf_file_path", "neutron_pdf_file_path", "tolerance", "energy_bins", "zmax",
+    "zmin", "ptmax", "ptmin", "qmin", "num_per_pot", "particle_list_position", "sanfordwang_file",
+    "distribution_parameter_file", "dist_mod", "max_meson_momentum", "secondary_spectrum_file",
+    "z_production_start", "z_production_end", "spectrum_prune_fraction", "brem_table_x_bins", "brem_table_pt_bins",
+    "brem_table_pt_power", "target_Z", "target_A", "target_n_density",
+    "x-offset", "y-offset", "z-offset", "t-offset",  # dist_mod's nested block
+}
+_NUM = re.compile(r"\s*[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?")
 
 
 @runtime_checkable
@@ -104,7 +117,25 @@ def _fields(line):
 
 
 def _num(s):
-    return float(str(s).strip().lower().replace("d", "e"))
+    """C++ std::stod, as stock and the JAX port read numbers: the leading floating-point number ("2.5d-3" is 2.5);
+    no number raises."""
+    m = _NUM.match(str(s))
+    if not m:
+        raise ValueError(f"stod: no number in {s!r}")
+    return float(m.group())
+
+
+def _split(line):
+    """Stock split_string: (status, key, value); 0 skip, -1 malformed, 1 key/value. The value runs from the first
+    space for a length equal to the second space's index (a stock quirk: it usually keeps later tokens)."""
+    if not line or line[0] in "#\n\r":
+        return 0, None, None
+    sp = line.find(" ")
+    if sp < 0:
+        return -1, None, None
+    nxt = line.find(" ", sp + 1)
+    val = line[sp + 1:] if nxt < 0 else line[sp + 1:sp + 1 + nxt]
+    return 1, line[:sp], val.rstrip("\r\n ")
 
 
 def parse_particle_list(text, position, name="<text>"):
@@ -138,20 +169,36 @@ def parse_particle_list(text, position, name="<text>"):
 
 
 def card_channels(text):
-    """A BdNMC card's global keys and its production channels, each a dict with `production_channel` and the
-    channel keys that follow it (production_distribution, particle_list_file, particle_list_position,
-    meson_per_pi0). First value wins for global keys."""
+    """A BdNMC card's top-level keys and its production channels (dicts with `production_channel` and the channel
+    keys of its block), with stock Parameter.cpp's rules (as bdnmc_jax.card.parse_card): a `production_channel` or
+    `material` line opens a block that takes the following lines while their keys belong to it (blank and comment
+    lines skipped); the first other line is top level again; a repeated top-level key keeps its last value. Values
+    are stock's raw strings (numbers are read with `_num`, i.e. stod)."""
     glob, channels = {}, []
-    for line in text.splitlines():
-        f = line.split("#", 1)[0].split()
-        if len(f) < 2:
+    lines = text.split("\n")
+    i = 0
+    while i < len(lines):
+        status, key, val = _split(lines[i])
+        i += 1
+        if status != 1:
             continue
-        if f[0] == "production_channel":
-            channels.append({"production_channel": f[1]})
-        elif f[0] in _CHANNEL_KEYS and channels:
-            channels[-1].setdefault(f[0], f[1])
+        if key in ("production_channel", "material"):
+            block = {"production_channel": val.split(" ")[0]} if key == "production_channel" else None
+            keys = _CHANNEL_KEYS if block is not None else _MATERIAL_KEYS
+            while i < len(lines):
+                st, k, v = _split(lines[i])
+                if st == 0:
+                    i += 1
+                    continue
+                if st != 1 or k not in keys:
+                    break
+                if block is not None:
+                    block[k] = v
+                i += 1
+            if block is not None:
+                channels.append(block)
         else:
-            glob.setdefault(f[0], f[1])
+            glob[key] = val
     return glob, channels
 
 
@@ -182,7 +229,7 @@ class BdNMCParticleList:
     def from_card(cls, card, channel=0, base_dir=None):
         """The source of a card's particle_list channel. `card`: path or card text; `channel`: index among the
         card's production channels or its name; `base_dir`: where a relative particle_list_file is (default: the
-        card's directory when `card` is a path, else the current directory, as stock)."""
+        current directory, as stock and the JAX port open it)."""
         p = Path(card) if "\n" not in str(card) and Path(str(card)).is_file() else None
         text = p.read_text() if p else str(card)
         glob, chans = card_channels(text)
@@ -203,11 +250,11 @@ class BdNMCParticleList:
             raise ValueError("particle_list_file undefined for production_distribution particle_list")
         lst = Path(ch["particle_list_file"])
         if not lst.is_absolute():
-            lst = Path(base_dir if base_dir is not None else (p.parent if p else ".")) / lst
+            lst = Path(base_dir if base_dir is not None else ".") / lst
         return cls(str(lst), pdg=BDNMC_CHANNEL_PDG[ch["production_channel"]], pot=_num(glob.get("POT", 1e20)),
                    pi0_per_pot=_num(glob.get("pi0_per_POT", 0.9)),
                    meson_per_pi0=_num(ch.get("meson_per_pi0", 1.0)),
-                   position=ch.get("particle_list_position", "").lower() == "true")
+                   position=ch.get("particle_list_position", "").lower() == "true")  # Parameter.cpp:239
 
     @property
     def n(self):

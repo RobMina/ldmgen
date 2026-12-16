@@ -39,6 +39,13 @@ def test_units():
     assert EXPOSURE_UNITS == ("POT", "fb-1")
 
 
+# b2098f1's dataset descriptions (written as attributes): POT records must keep them
+LEGACY_WEIGHT_DESCRIPTIONS = {
+    "dm": "number of such DM per RunMeta.pot POT (meaning set by RunMeta.dm_sample)",
+    "scatter": "expected signal events per RunMeta.pot POT",
+}
+
+
 def test_pot_run_keeps_ldmgen_1(tmp_path):
     rec = _rec(_run())
     assert rec.run.exposure == {"value": 2e20, "unit": "POT"}
@@ -47,6 +54,10 @@ def test_pot_run_keeps_ldmgen_1(tmp_path):
     with h5py.File(p) as f:
         assert f.attrs["schema"] == SCHEMA == "ldmgen/1"
         assert set(json.loads(f.attrs["run"])) == LEGACY_RUN_KEYS
+        assert set(f.attrs) == {"schema", "run", "generator"} and set(f) == {"dm", "scatter"}
+        for g, text in LEGACY_WEIGHT_DESCRIPTIONS.items():
+            assert f[g]["weight"].attrs["description"] == text
+            assert set(f[g].attrs) == {"n"}
     q = EventRecord.load(p)
     assert q.run == rec.run and q.run.exposure == {"value": 2e20, "unit": "POT"}
     assert q.yield_per_pot() == q.yield_per_exposure()
@@ -109,8 +120,11 @@ def test_reader_refusals(tmp_path):
 def test_construction_checks_and_sync():
     with pytest.raises(ValueError):
         _run(exposure={"value": 1.0, "unit": "barn"})
-    with pytest.raises(ValueError):
-        _run(pot=1e20, exposure={"value": 2e20, "unit": "POT"})       # disagree
+    assert _run(pot=1e20, exposure={"value": 2e20, "unit": "POT"}).exposure == {"value": 1e20, "unit": "POT"}
+    import dataclasses
+    r0 = _run()
+    r1 = dataclasses.replace(r0, pot=4e20)                             # pot wins over the carried exposure
+    assert r1.pot == 4e20 and r1.exposure == {"value": 4e20, "unit": "POT"}
     with pytest.raises(ValueError):
         _run(pot=1e20, exposure={"value": 10.0, "unit": "fb-1"})      # pot must be None
     with pytest.raises(ValueError):

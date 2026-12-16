@@ -137,6 +137,9 @@ def cmd_detector(a):
 def cmd_signal(a):
     from . import detector
     rec = record.EventRecord.load(a.record)
+    if rec.run.exposure["unit"] != "POT":
+        raise SystemExit(f"signal: {a.record} has its exposure in {rec.run.exposure['unit']}; this command takes "
+                         "POT records (BdNMC cards)")
     s, _ = detector.expected_signal(rec, Path(a.card).read_text())
     print(json.dumps({"record": a.record, "signal_per_pot": s, "signal_for_card_pot": s * rec.run.pot,
                       "chi_crossing_per_pot": rec.yield_per_pot()[1], "model": vars(rec.run.model),

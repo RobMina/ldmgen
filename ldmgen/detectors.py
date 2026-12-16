@@ -62,7 +62,9 @@ REGISTRY = {
                  ("arXiv:2411.04175 (FPF 2025) section VI",
                   "21 TPC modules of 1.0 x 0.6 x 1.8 m in a 3 x 7 configuration; fiducial (active) mass ~10 t (30 t)")),
         extra={"active_size_m": (1.8, 1.8, 7.0), "fiducial_mass_t": 10.0, "active_mass_t": 30.0,
-               "tpc_module_m": (1.0, 0.6, 1.8), "cryostat_m": (8.8, 2.0, 2.4)}),
+               "tpc_module_m_as_quoted": (1.0, 0.6, 1.8), "cryostat_m_as_quoted": (8.8, 2.0, 2.4),
+               "note": "module and cryostat sizes in the paper's order, not (x, y, z): 3 modules of 0.6 m across, "
+                       "1.8 m high and 7 of 1.0 m along the beam make the active 1.8 x 1.8 x 7.0"}),
     "fpf-fasernu2": Detector(
         name="fpf-fasernu2",
         description="FASERnu2, emulsion-tungsten neutrino detector in the FPF: the tungsten target",
@@ -111,7 +113,10 @@ REGISTRY = {
         beam_origin="lbnf-target", frame_package="bdnmc_dune"),
 }
 
-assert all(DETECTOR_BEAM_ORIGIN[k] == d.beam_origin for k, d in REGISTRY.items())
+for _k, _d in REGISTRY.items():
+    if DETECTOR_BEAM_ORIGIN.get(_k) != _d.beam_origin:
+        raise RuntimeError(f"registry entry {_k}: beam origin {_d.beam_origin} but record.DETECTOR_BEAM_ORIGIN has "
+                           f"{DETECTOR_BEAM_ORIGIN.get(_k)}")
 
 
 def get(name):

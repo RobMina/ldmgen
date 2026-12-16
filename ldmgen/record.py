@@ -66,6 +66,8 @@ DETECTOR_BEAM_ORIGIN = {"nova-nd": "numi-target-centre", "dune-ndlar": "lbnf-tar
                         "fpf-formosa": "atlas-ip"}
 
 # Columns: name -> (dtype, trailing shape, fill value, description). The README's schema table is made from these.
+# The descriptions are written as dataset attributes: keep them unchanged, so POT records stay identical. "per
+# RunMeta.pot POT" reads "per the run's exposure" for ldmgen/1.1 runs.
 DM_COLUMNS = {
     "event": ("i8", (), -1, "generator event number (rows of one event share it)"),
     "p4": ("f8", (4,), np.nan, "chi four-momentum [E, px, py, pz], GeV, beam frame"),
@@ -76,8 +78,7 @@ DM_COLUMNS = {
     "parent_p4": ("f8", (4,), np.nan, "parent four-momentum (the meson; the radiating particle for brem), GeV"),
     "mediator_p4": ("f8", (4,), np.nan, "dark-photon (mediator) four-momentum, GeV"),
     "mediator_mass": ("f8", (), np.nan, "mediator mass, GeV (differs from m_V for off-shell production)"),
-    "weight": ("f8", (), np.nan, "number of such DM per RunMeta.pot POT, or per the run's exposure "
-                                 "(meaning set by RunMeta.dm_sample)"),
+    "weight": ("f8", (), np.nan, "number of such DM per RunMeta.pot POT (meaning set by RunMeta.dm_sample)"),
 }
 SCATTER_COLUMNS = {
     "event": ("i8", (), -1, "event number (rows of one event share it); the scatter stage gives each scatter its own"),
@@ -88,7 +89,7 @@ SCATTER_COLUMNS = {
     "out_p4": ("f8", (4,), np.nan, "outgoing visible particle four-momentum, GeV, beam frame"),
     "out_mass": ("f8", (), np.nan, "its mass, GeV"),
     "chi_out_p4": ("f8", (4,), np.nan, "recoil chi four-momentum, GeV, beam frame"),
-    "weight": ("f8", (), np.nan, "expected signal events per RunMeta.pot POT, or per the run's exposure"),
+    "weight": ("f8", (), np.nan, "expected signal events per RunMeta.pot POT"),
 }
 OPTIONAL_SCATTER = {"vertex_det": ("f8", (4,), np.nan, "interaction vertex [x, y, z, t], cm and ns, detector frame "
                                                        "(attribute `frame`)")}
@@ -120,7 +121,8 @@ class Model:
 class RunMeta:
     """The run's metadata. The weights' normalisation is `exposure` = {"value", "unit"} (unit in EXPOSURE_UNITS).
     For a POT run `pot` holds the value and `exposure` mirrors it ({"value": pot, "unit": "POT"}; setting either one
-    updates the other). For a run in another unit, pass pot=None and exposure={"value": ..., "unit": "fb-1"}."""
+    updates the other, and when both are given with unit POT, `pot` wins, so `dataclasses.replace(run, pot=x)`
+    works). For a run in another unit, pass pot=None and exposure={"value": ..., "unit": "fb-1"}."""
     generator: str                      # "bdnmc", "bdnmc-jax", "maddump", "petite", "g4darkbrem", "dmg4"
     generator_version: str              # version or commit
     model: Model
@@ -146,8 +148,8 @@ class RunMeta:
                                                   "unit": "POT"})
             return
         e = _exposure(e)
-        if e["unit"] == "POT" and self.pot is not None and float(self.pot) != e["value"]:
-            raise ValueError(f"pot {self.pot} and exposure {e} disagree")
+        if e["unit"] == "POT" and self.pot is not None:
+            e = {"value": float(self.pot), "unit": "POT"}   # pot is the POT run's authority
         if e["unit"] != "POT" and self.pot is not None:
             raise ValueError(f"exposure in {e['unit']}: pot must be None, not {self.pot}")
         object.__setattr__(self, "exposure", e)
