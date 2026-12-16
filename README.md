@@ -2,6 +2,11 @@
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24418808.svg)](https://doi.org/10.5281/zenodo.24418808)
 
+**Scope: the light-dark-matter source → flux → interaction layer.** Production sources with their exposure (POT or
+fb⁻¹), the generator-neutral event record, beam frames and placements (fixed-target beams and the LHC line of sight),
+a detector registry, DM scattering, and the sinks into detector simulations, for any experiment. Generic particle
+transport and detector-response kernels are out of scope; they live in their own libraries.
+
 Generator-neutral **light dark matter** event record and interchange layer for
 BdNMC, MadDump, PETITE, G4DarkBreM / DMG4 (and similar tools).
 
@@ -52,7 +57,7 @@ Public-safe example cards: [`examples/`](examples/).
 ## Layout
 
 ```text
-ldmgen/           package: record, adapters, compare, scatter, hepmc3, hepevt, export
+ldmgen/           package: record, sources, frames, detectors, adapters, compare, scatter, hepmc3, hepevt, export
 tests/            pytest (synthetic + adapter fixtures; chain tests skip without deps)
 examples/         public-safe configs
 ```

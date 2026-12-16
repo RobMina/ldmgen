@@ -183,7 +183,7 @@ def scatter(rec, card_text, mode="weighted", *, n_per_dm=1, n_events=None, seed=
     run.detector = detector
     prod_card = run.card
     run.card = card_with_model(card_text, run.model)
-    pot = run.pot
+    pot = run.exposure["value"]  # the POT of a POT run; the yields below are per unit of the run's exposure
     stage = {"mode": mode, "seed": int(seed), "n_per_dm": int(n_per_dm), "n_events_requested": n_events,
              "chi_in": int(len(L)), "chi_crossing": int(len(cross)), "chi_with_p": int(len(live)),
              "signal_per_pot_expected": total * eff / pot,

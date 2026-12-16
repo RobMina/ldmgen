@@ -14,6 +14,7 @@ from pathlib import Path
 import numpy as np
 
 from . import __version__
+from .hepevt import RECOILS, check_recoils
 
 LDMHEPMC_VERSION = "0.1"
 CHI_PDG = 51  # complex-scalar / UFO convention used by MadDump VectorPortal_*DM
@@ -39,7 +40,7 @@ def _run_attrs(rec) -> list[str]:
     m = run.model
     lines = [
         _attr("R", "LdmHepMC.Version", LDMHEPMC_VERSION),
-        _attr("R", "LdmHepMC.Schema", "ldmgen/1"),
+        _attr("R", "LdmHepMC.Schema", run.schema),
         _attr("R", "LdmHepMC.Generator.Name", run.generator),
         _attr("R", "LdmHepMC.Generator.Version", run.generator_version or ""),
         _attr("R", "LdmHepMC.Generator.ImageSha256", run.image_sha256 or ""),
@@ -49,7 +50,9 @@ def _run_attrs(rec) -> list[str]:
         _attr("R", "LdmHepMC.Model.MChi", m.m_chi),
         _attr("R", "LdmHepMC.Model.MV", m.m_V),
         _attr("R", "LdmHepMC.Model.DmSpin", m.dm_spin),
-        _attr("R", "LdmHepMC.POT", run.pot),
+        *([_attr("R", "LdmHepMC.POT", run.pot)] if run.exposure["unit"] == "POT" else
+          [_attr("R", "LdmHepMC.Exposure.Value", run.exposure["value"]),
+           _attr("R", "LdmHepMC.Exposure.Unit", run.exposure["unit"])]),
         _attr("R", "LdmHepMC.DMSample", run.dm_sample),
         _attr("R", "LdmHepMC.Detector", run.detector or ""),
         _attr("R", "LdmHepMC.Production", run.production or ""),
@@ -76,7 +79,8 @@ def write(rec, path, *, max_events: int = -1, chi_pdg: int = CHI_PDG) -> dict:
 
     Prefer scatter rows when present (one HepMC event per scatter: incoming chi,
     recoil electron/nucleon, outgoing chi). Otherwise emit one event per `/dm` row
-    (production-only samples).
+    (production-only samples). Recoils: elastic chi e, chi p, chi n (`hepevt.RECOILS`);
+    anything else is refused.
 
     Four-momenta are GeV; vertices are metres and seconds in the beam frame (same as
     `ldmgen/1`). Units are declared as GEV MM for HepMC3 compatibility; vertex
@@ -97,6 +101,7 @@ def write(rec, path, *, max_events: int = -1, chi_pdg: int = CHI_PDG) -> dict:
 
     n_events = 0
     if rec.n_scatter > 0:
+        check_recoils(rec, "the HepMC3 sink")
         sc = rec.scatter
         events = np.unique(sc["event"])
         if max_events is not None and max_events >= 0:
@@ -124,7 +129,8 @@ def write(rec, path, *, max_events: int = -1, chi_pdg: int = CHI_PDG) -> dict:
                 lines.append(_p_line(pid, chi_pdg, 4, chi_in, m_chi, parents=(0, 0)))
                 pid += 1
                 out_pdg = int(sc["out_pdg"][i])
-                out_mass = float(sc["out_mass"][i]) if "out_mass" in sc and np.isfinite(sc["out_mass"][i]) else 0.0
+                out_mass = (float(sc["out_mass"][i]) if "out_mass" in sc and np.isfinite(sc["out_mass"][i])
+                            else (RECOILS[out_pdg] if out_pdg != 11 else 0.0))
                 lines.append(_p_line(pid, out_pdg, 1, sc["out_p4"][i], out_mass, parents=(-vid, -vid)))
                 pid += 1
                 lines.append(_p_line(pid, chi_pdg, 1, sc["chi_out_p4"][i], m_chi, parents=(-vid, -vid)))

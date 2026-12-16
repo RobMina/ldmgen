@@ -1,0 +1,24 @@
+{
+  "request": "D1: experiment-neutral ldmgen (exposure units, production sources, LHC line of sight, detector registry, nucleon sinks)",
+  "fixed_before_any_output": "2026-12-16",
+  "baseline": "b2098f1 (ldmgen 0.1.1, main before this change)",
+  "inputs": [
+    "tests/data/generic_mb_pi0_m005.dat run through the bdnmc-jax port (NCE_electron), converted with the bdnmc-jax adapter",
+    "one NOvA campaign output (stock BdNMC on the g4numi r0003 particle lists, NOvA ND card), bdnmc-stock adapter",
+    "one DUNE campaign output (bdnmc-dune ND-LAr card, bdnmc-jax HDF5), bdnmc-jax adapter",
+    "one bdnmc-jax V2-style case (bdnmc-jax HDF5 of a NOvA r0003 card that was compared against stock), bdnmc-jax adapter"
+  ],
+  "blocking": {
+    "records_identical": "for every input (all POT runs) the record written by the branch equals the baseline's in every group, dataset (dtype, shape, bytes, compression) and attribute; the only allowed difference is run.ldmgen_version. run.created is fixed to the same value in both before saving",
+    "ldmgen_1_reads_back_identically": "every ldmgen/1 file written by the baseline loads with the branch exactly as with the baseline: run JSON string, every table column (dtype, shape, bytes), the vertex_det frame and dm_extra",
+    "nova_hepevt_byte_identical": "ldmgen.export.to_nova on the NOvA inputs (stock r0003 and the bdnmc-jax V2 case, the experiment's frame configuration) gives byte-identical files with baseline and branch",
+    "dune_hepevt_byte_identical": "ldmgen.export.to_dune on the DUNE input gives byte-identical events.hepevt and events.hepevt.index.csv with baseline and branch",
+    "frame_round_trip": "frames.line_of_sight at 627 m: beam -> detector -> beam within 1e-9 m in float64 and 1e-4 m in float32 (points within 5 m of the detector centre, several tilts); rotation orthonormal to 1e-12",
+    "nce_nucleon_sample": "a bdnmc-jax NCE_nucleon sample on the generic card: recoils labelled 2212/2112, record saved and loaded, HEPEVT and HepMC3 written; row count and summed weight preserved"
+  },
+  "informational": {
+    "public_sinks": "ldmgen.hepevt.write bytes identical; ldmgen.hepmc3.write identical except its LdmHepMC.Tools.LdmgenVersion line"
+  },
+  "verdict": "'identical' when every blocking check passes",
+  "public_reporting": "pass/fail and counts only; records and exports stay in private storage"
+}
