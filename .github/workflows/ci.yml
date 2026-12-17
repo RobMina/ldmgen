@@ -1,3 +1,5 @@
+# Pull-request CI: Python 3.13 (current) and Python 3.10 (oldest supported), the chains extra and the citation check,
+# each within 15 minutes. The full matrix (Python 3.10-3.12) runs nightly (nightly.yml).
 name: ci
 
 on:
@@ -12,10 +14,11 @@ jobs:
   pytest:
     name: pytest (Python ${{ matrix.python-version }})
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.10", "3.11", "3.12"]
+        python-version: ["3.13", "3.10"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -31,6 +34,7 @@ jobs:
   chains-resolve:
     name: chains extra resolves (Python 3.11)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
